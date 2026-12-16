@@ -7,6 +7,7 @@ import (
 	"math/rand"
 	"os"
 	"regexp"
+	"runtime"
 	"strconv"
 	"syscall"
 	"time"
@@ -199,9 +200,24 @@ func main() {
 	// replace swaps in a new sensor: it is saved over the state file and the
 	// emulator re-executes itself, so the new sensor starts exactly as a
 	// normal launch does, with its own name, address and GATT table.
+	//
+	// Stopping the old sensor and its adapter gets 5 s. On 2026-12-16 one of the two never returned: the
+	// new sensor was never saved and the old one kept running. Past the deadline the stacks are logged,
+	// to show what held it, and the restart goes ahead; the new process resets the adapter at launch.
 	replace := func(next *g7.State) {
-		sensor.Retire()
-		radio.Stop()
+		stopped := make(chan struct{})
+		go func() {
+			sensor.Retire()
+			radio.Stop()
+			close(stopped)
+		}()
+		select {
+		case <-stopped:
+		case <-time.After(5 * time.Second):
+			stacks := make([]byte, 1<<20)
+			stacks = stacks[:runtime.Stack(stacks, true)]
+			log.Printf("stopping the old sensor took over 5 s; restarting anyway. Stacks:\n%s", stacks)
+		}
 		if err := next.Save(*statePath); err != nil {
 			log.Fatalf("saving %s: %v", *statePath, err)
 		}
