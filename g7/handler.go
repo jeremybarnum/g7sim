@@ -18,6 +18,7 @@ import (
 
 const (
 	handshakeTimeout = 65 * time.Second // outlasts the client's own 60 s pairing deadline
+	noKeyLinger      = 3 * time.Second
 	sessionIdle      = 6 * time.Second  // close once the client stops asking
 	certMTU          = 20               // the certificate characteristic streams in 20-byte chunks
 	defaultKeepAlive = 30 * time.Second // a keep-alive that names no time
@@ -252,6 +253,9 @@ func (h *handler) challenge(msg []byte, fresh bool) (bonded, ok bool) {
 	h.link.Notify(CharAuth, resp)
 	if key == nil {
 		log.Printf("%s: no key for display type %d; client will re-pair", h.link.Addr(), h.displayType)
+		// Leave the hanging up to the client: closing at once drops the answer
+		// before it is sent, and a client that never sees it keeps its old key.
+		h.waitAuth(noKeyLinger)
 		return false, false
 	}
 

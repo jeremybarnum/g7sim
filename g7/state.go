@@ -138,7 +138,19 @@ func (s *State) Save(path string) error {
 		return err
 	}
 	tmp := path + ".tmp"
-	if err := ioutil.WriteFile(tmp, b, 0644); err != nil {
+	f, err := os.Create(tmp)
+	if err != nil {
+		return err
+	}
+	_, err = f.Write(b)
+	if err == nil {
+		// On the disk before the rename, or a power cut leaves an empty file.
+		err = f.Sync()
+	}
+	if cerr := f.Close(); err == nil {
+		err = cerr
+	}
+	if err != nil {
 		return err
 	}
 	return os.Rename(tmp, path)
